@@ -19,7 +19,8 @@ use App\Models\CompanyStaffing;
 
 
 
-use Barryvdh\DomPDF\Facade\PDF;
+// use Barryvdh\DomPDF\Facade\PDF;
+use Barryvdh\DomPDF\Facade\Pdf as PDF;
 
 use Illuminate\Support\Facades\Validator;
 
