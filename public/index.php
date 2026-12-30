@@ -5,6 +5,12 @@ use Illuminate\Http\Request;
 
 define('LARAVEL_START', microtime(true));
 
+// Laravel 10 and its packages trigger deprecation notices on PHP 8.4+. Keep them out of
+// the response, otherwise they are printed before the JSON and the frontend cannot read it.
+// Real errors are still reported and logged by Laravel as usual.
+ini_set('display_errors', '0');
+error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED);
+
 /*
 |--------------------------------------------------------------------------
 | Check If The Application Is Under Maintenance

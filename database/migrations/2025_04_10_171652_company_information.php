@@ -11,7 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('company', function (Blueprint $table) {
+        Schema::create('companies', function (Blueprint $table) {
         $table->id('companyId');
         $table->string('companyName')->nullable();
         $table->string('natureOfBusiness')->nullable();
@@ -19,6 +19,7 @@ return new class extends Migration
         $table->string('companyCity')->nullable();
         $table->string('LGA')->nullable();
         $table->string('state')->nullable();
+        $table->string('companyEmail')->nullable();
         $table->string('companyPhone')->nullable();
         // $table->unsignedBigInteger('socialMedia')->nullable();
         // $table->string('companyWebsite')->nullable();

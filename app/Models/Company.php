@@ -12,21 +12,21 @@ class Company extends Model
 {
     use HasFactory;
     
-    public $table = 'company';
+    public $table = 'companies';
     protected $primaryKey = 'companyId';
     protected $fillable = ['companyId', 'companyName', 'natureOfBusiness', 'companyEmail', 'companyPhone', 
     'companyAddress',
     'companyCity',
     'LGA',
     'state',
+    'companyEmail',
     'companyPhone',
-    // 'socialMedia',
-    // 'companyWebsite',
     'TIN',
     'onStockExchange',
     'dateListedOnSE',
     'dateOfIncorporation',
-    'status'
+    'status',
+    'file_number'
 ];
     
 
@@ -91,5 +91,21 @@ public function environmentalImpactAssessment(): HasMany
     {
         return $this->hasMany(CompanyForeignCurrencyUsage::class, 'companyId');
     }
+
+
+    public function assetSchedules()
+{
+    return $this->hasMany(AssetSchedule::class, 'company_id', 'companyId');
+}
+
+public function evaluations()
+{
+    return $this->hasMany(Evaluation::class, 'company_id', 'companyId');
+}
+
+public function finalBriefs()
+{
+    return $this->hasMany(FinalBrief::class, 'company_id', 'companyId');
+}
 
 }
