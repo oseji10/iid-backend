@@ -8,6 +8,12 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // 2026_08_29_103420 now creates this table in its final form. Databases
+        // that ran the older version of it already have this migration recorded.
+        if (Schema::hasTable('asset_schedules')) {
+            return;
+        }
+
         Schema::create('asset_schedules', function (Blueprint $table) {
             $table->id();
 

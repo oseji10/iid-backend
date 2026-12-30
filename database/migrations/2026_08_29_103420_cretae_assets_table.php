@@ -11,8 +11,13 @@ return new class extends Migration
         Schema::create('asset_schedules', function (Blueprint $table) {
             $table->id();
 
-            // One asset schedule per final brief (same company + claim year).
-            $table->foreignId('final_brief_id')->unique()->constrained('final_briefs')->cascadeOnDelete();
+            // Asset Schedule is the FIRST step in the workflow (Asset
+            // Schedule -> Evaluation -> Final Brief -> Certificate/
+            // Issuance Letter), captured before a Final Brief exists for
+            // the year — so it's scoped to company + year, not to a
+            // final_brief_id. One schedule per company per claim year.
+            $table->unsignedBigInteger('company_id')->nullable();
+            $table->string('year_of_claim');
 
             $table->date('date_of_inspection')->nullable();
             $table->string('nice_no')->nullable();
@@ -24,6 +29,9 @@ return new class extends Migration
             $table->text('nature_of_business')->nullable();
 
             $table->timestamps();
+
+            // $table->unique(['company_id', 'year_of_claim']);
+            $table->foreign('company_id')->references('companyId')->on('companies')->onDelete('cascade');
         });
     }
 

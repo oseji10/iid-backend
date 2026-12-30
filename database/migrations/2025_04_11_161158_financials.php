@@ -32,7 +32,7 @@ return new class extends Migration
             $table->string('status')->nullable();
             $table->timestamps();
 
-            $table->foreign('companyId')->references('companyId')->on('company')->onDelete('cascade');
+            $table->foreign('companyId')->references('companyId')->on('companies')->onDelete('cascade');
         });
     }
 
