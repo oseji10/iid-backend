@@ -31,7 +31,12 @@ class AuthController extends Controller
 
     public function me()
     {
-        return response()->json(Auth::guard('api')->user());
+        $user = Auth::guard('api')->user();
+
+        return response()->json(array_merge($user->only('id', 'name', 'email', 'role'), [
+            'role_name' => $user->roleRecord?->name,
+            'permissions' => $user->permissions(),
+        ]));
     }
 
     public function logout()
