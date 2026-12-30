@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 
 use App\Models\Items;
 use App\Models\Category;
+use App\Services\DataBankImporter;
 use DB;
 use Illuminate\Pagination\LengthAwarePaginator;
 
@@ -90,6 +91,33 @@ public function RetrieveAll(Request $request)
         ];
     }
 
+    public function importDataBank(Request $request, DataBankImporter $importer)
+    {
+        $request->validate([
+            'file' => 'required|file|mimes:xlsx,xls,csv,txt|max:10240',
+            'dryRun' => 'nullable|boolean',
+        ]);
+
+        // The full workbook has close to 10,000 rows
+        set_time_limit(300);
+        ini_set('memory_limit', '512M');
+
+        try {
+            $result = $importer->import(
+                $request->file('file')->getRealPath(),
+                $request->boolean('dryRun')
+            );
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['message' => 'The import failed and nothing was saved.'], 500);
+        }
+
+        return response()->json($result);
+    }
+
     public function store(Request $request)
     {
         // Directly get the data from the request
@@ -110,5 +138,3 @@ public function RetrieveAll(Request $request)
         ]);
     }
 }
-
-

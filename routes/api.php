@@ -69,6 +69,7 @@ Route::middleware('auth:api')->group(function () {
     Route::middleware('permission:items.view')->group(function () {
         Route::get('/categories', [ItemsController::class, 'retrieveCategories']);
         Route::post('/appraised-data-bank/search', [ItemsController::class, 'searchDataBank']);
+        Route::post('/appraised-data-bank/import', [ItemsController::class, 'importDataBank']);
         Route::get('/items', [ItemsController::class, 'RetrieveAll']);
     });
     Route::post('/items', [ItemsController::class, 'store'])->middleware('permission:items.manage');
