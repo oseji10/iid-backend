@@ -34,15 +34,9 @@ class AssetScheduleController extends Controller
         $company = Company::findOrFail($data['company_id']);
 
         $schedule = DB::transaction(function () use ($data, $company) {
-            $schedule = AssetSchedule::create([
-                'company_id' => $company->getKey(),
-                'year_of_claim' => $data['year_of_claim'],
-                'date_of_inspection' => $data['date_of_inspection'] ?? null,
-                'nice_no' => $data['nice_no'] ?? null,
-                'period_from' => $data['period_from'] ?? null,
-                'period_to' => $data['period_to'] ?? null,
-                'nature_of_business' => $data['nature_of_business'] ?? null,
-            ]);
+            $schedule = AssetSchedule::create(
+                ['company_id' => $company->getKey()] + $this->scheduleFields($data)
+            );
 
             $this->syncItems($schedule, $data['items']);
 
@@ -62,14 +56,7 @@ class AssetScheduleController extends Controller
         $data = $this->validated($request, $assetSchedule);
 
         DB::transaction(function () use ($data, $assetSchedule) {
-            $assetSchedule->update([
-                'year_of_claim' => $data['year_of_claim'],
-                'date_of_inspection' => $data['date_of_inspection'] ?? null,
-                'nice_no' => $data['nice_no'] ?? null,
-                'period_from' => $data['period_from'] ?? null,
-                'period_to' => $data['period_to'] ?? null,
-                'nature_of_business' => $data['nature_of_business'] ?? null,
-            ]);
+            $assetSchedule->update($this->scheduleFields($data));
 
             $assetSchedule->items()->delete();
             $this->syncItems($assetSchedule, $data['items']);
@@ -106,25 +93,14 @@ class AssetScheduleController extends Controller
      * GET /api/asset-schedules/{assetSchedule}/evaluation-draft
      *
      * Builds a draft Evaluation payload (matching EvaluationFormData on the
-     * frontend) from this asset schedule's items, so an evaluator can
-     * generate a starting point instead of retyping cost centre totals.
-     *
-     * - Cost centres are the four canonical categories from
-     *   AssetScheduleItem::CATEGORIES, always present and in order, even
-     *   if a category has no items (shows N0.00 rather than being absent).
-     * - Each item's amount_approved is added to Local or Foreign content
-     *   based on its 'location' field (anything containing "foreign",
-     *   case-insensitive, is treated as foreign; everything else, local).
-     * - Nothing is saved here — this only returns a draft for the
-     *   evaluator to review/adjust before hitting Save on the Evaluation
-     *   form.
+     * frontend) from this asset schedule's items. Every category is present,
+     * each item's amount_approved goes to Local or Foreign content by its
+     * 'source', and nothing is saved.
      */
     public function evaluationDraft(AssetSchedule $assetSchedule)
     {
         $assetSchedule->load('items');
 
-        // Seed every canonical category first, in order, so the draft
-        // always shows all four sections even if some have no items yet.
         $costCentres = [];
         foreach (AssetScheduleItem::CATEGORIES as $category) {
             $costCentres[$category] = [
@@ -137,10 +113,7 @@ class AssetScheduleController extends Controller
         foreach ($assetSchedule->items as $item) {
             $key = $item->category;
 
-            // Defensive: if an item somehow has a category outside the
-            // canonical list (bad data / legacy row), bucket it separately
-            // rather than silently dropping the amount. Validation on
-            // store/update should prevent this going forward.
+            // Bucket legacy rows separately rather than dropping the amount
             if (! isset($costCentres[$key])) {
                 $key = $key ?: 'Uncategorized';
                 $costCentres[$key] ??= [
@@ -150,14 +123,8 @@ class AssetScheduleController extends Controller
                 ];
             }
 
-            $isForeign = str_contains(strtolower((string) $item->location), 'foreign');
-            $amount = (float) $item->amount_approved;
-
-            if ($isForeign) {
-                $costCentres[$key]['foreignContentValue'] += $amount;
-            } else {
-                $costCentres[$key]['localContentValue'] += $amount;
-            }
+            $field = $item->source === 'Foreign' ? 'foreignContentValue' : 'localContentValue';
+            $costCentres[$key][$field] += (float) $item->amount_approved;
         }
 
         return response()->json([
@@ -182,7 +149,7 @@ class AssetScheduleController extends Controller
     {
         $companyIdRule = $existing ? ['sometimes', 'integer', 'exists:companies,companyId'] : ['required', 'integer', 'exists:companies,companyId'];
 
-        return $request->validate([
+        $rules = [
             'company_id' => $companyIdRule,
             'year_of_claim' => ['required', 'string', 'max:9'],
             'date_of_inspection' => ['nullable', 'date'],
@@ -193,24 +160,47 @@ class AssetScheduleController extends Controller
 
             'items' => ['required', 'array', 'min:1'],
             'items.*.category' => ['required', 'string', Rule::in(AssetScheduleItem::CATEGORIES)],
-            'items.*.location' => ['nullable', 'string', 'max:255'],
+            'items.*.source' => ['nullable', Rule::in(['Local', 'Foreign'])],
             'items.*.description' => ['required', 'string'],
-            'items.*.year' => ['nullable', 'string', 'max:9'],
             'items.*.amount_claimed' => ['required', 'numeric', 'min:0'],
             'items.*.amount_approved' => ['required', 'numeric', 'min:0'],
             'items.*.disallowance' => ['nullable', 'numeric', 'min:0'],
             'items.*.remark' => ['nullable', 'string'],
-        ]);
+        ];
+
+        // The allowed types and classes depend on what each row has selected
+        foreach ((array) $request->input('items', []) as $i => $item) {
+            $types = AssetScheduleItem::TAXONOMY[$item['category'] ?? ''] ?? [];
+            $classes = $types[$item['expenditure_type'] ?? ''] ?? [];
+
+            $rules["items.$i.expenditure_type"] = ['required', Rule::in(array_keys($types))];
+            $rules["items.$i.asset_class"] = $classes ? ['required', Rule::in($classes)] : ['exclude'];
+        }
+
+        return $request->validate($rules);
+    }
+
+    private function scheduleFields(array $data): array
+    {
+        return [
+            'year_of_claim' => $data['year_of_claim'],
+            'date_of_inspection' => $data['date_of_inspection'] ?? null,
+            'nice_no' => $data['nice_no'] ?? null,
+            'period_from' => $data['period_from'] ?? null,
+            'period_to' => $data['period_to'] ?? null,
+            'nature_of_business' => $data['nature_of_business'] ?? null,
+        ];
     }
 
     private function syncItems(AssetSchedule $schedule, array $items): void
     {
-        foreach ($items as $index => $item) {
+        foreach (array_values($items) as $index => $item) {
             $schedule->items()->create([
-                'category' => $item['category'] ?? null,
-                'location' => $item['location'] ?? null,
+                'category' => $item['category'],
+                'expenditure_type' => $item['expenditure_type'],
+                'asset_class' => $item['asset_class'] ?? null,
+                'source' => $item['source'] ?? 'Local',
                 'description' => $item['description'],
-                'year' => $item['year'] ?? null,
                 'amount_claimed' => $item['amount_claimed'],
                 'amount_approved' => $item['amount_approved'],
                 'disallowance' => $item['disallowance'] ?? 0,
@@ -233,15 +223,16 @@ class AssetScheduleController extends Controller
             'yearOfClaim' => $s->year_of_claim,
             'dateOfInspection' => optional($s->date_of_inspection)->format('Y-m-d'),
             'niceNo' => $s->nice_no,
-            'periodFrom' => optional($s->period_from)->format('Y-m-d'),
-            'periodTo' => optional($s->period_to)->format('Y-m-d'),
+            'periodFrom' => optional($s->period_from)->format('Y-m'),
+            'periodTo' => optional($s->period_to)->format('Y-m'),
             'natureOfBusiness' => $s->nature_of_business,
             'items' => $s->items->map(fn ($i) => [
                 'id' => $i->id,
                 'category' => $i->category,
-                'location' => $i->location,
+                'expenditureType' => $i->expenditure_type,
+                'assetClass' => $i->asset_class,
+                'source' => $i->source,
                 'description' => $i->description,
-                'year' => $i->year,
                 'amountClaimed' => (float) $i->amount_claimed,
                 'amountApproved' => (float) $i->amount_approved,
                 'disallowance' => (float) $i->disallowance,
