@@ -21,6 +21,7 @@ return [
         'permissions' => [
             'items.view' => 'View and search items',
             'items.manage' => 'Add items',
+            'items.approve' => 'Approve Items'
         ],
     ],
     [

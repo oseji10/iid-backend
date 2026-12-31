@@ -101,27 +101,25 @@ class AssetScheduleController extends Controller
     {
         $assetSchedule->load('items');
 
+        // The templates' four cost centres, always present and in order
         $costCentres = [];
-        foreach (AssetScheduleItem::CATEGORIES as $category) {
-            $costCentres[$category] = [
-                'costCentreName' => $category,
+        foreach (AssetScheduleItem::COST_CENTRES as $name) {
+            $costCentres[$name] = [
+                'costCentreName' => $name,
                 'localContentValue' => 0.0,
                 'foreignContentValue' => 0.0,
             ];
         }
 
         foreach ($assetSchedule->items as $item) {
-            $key = $item->category;
+            $key = AssetScheduleItem::COST_CENTRES[$item->category] ?? ($item->category ?: 'Uncategorized');
 
-            // Bucket legacy rows separately rather than dropping the amount
-            if (! isset($costCentres[$key])) {
-                $key = $key ?: 'Uncategorized';
-                $costCentres[$key] ??= [
-                    'costCentreName' => $key,
-                    'localContentValue' => 0.0,
-                    'foreignContentValue' => 0.0,
-                ];
-            }
+            // Bucket anything unrecognised separately rather than dropping the amount
+            $costCentres[$key] ??= [
+                'costCentreName' => $key,
+                'localContentValue' => 0.0,
+                'foreignContentValue' => 0.0,
+            ];
 
             $field = $item->source === 'Foreign' ? 'foreignContentValue' : 'localContentValue';
             $costCentres[$key][$field] += (float) $item->amount_approved;

@@ -12,6 +12,15 @@ class AssetScheduleItem extends Model
         'Miscellaneous',
     ];
 
+    // Schedule category => cost centre on the Evaluation and Final Brief templates.
+    // No schedule category feeds INSTALLATION; the evaluator fills it where needed.
+    public const COST_CENTRES = [
+        'Building & Site Development' => 'BUILDING & SITE DEV',
+        'Plant, Machinery & Equipment' => 'MACHINERY & EQUIP',
+        'Installation' => 'INSTALLATION',
+        'Miscellaneous' => 'MISC. VEHICLES, ETC.',
+    ];
+
     // Category => expenditure type => asset classes (empty when there is no third level)
     public const TAXONOMY = [
         'Building & Site Development' => [

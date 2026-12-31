@@ -10,7 +10,7 @@ class InspectionExtractItems extends Model
     use HasFactory;
     use SoftDeletes;
     public $table = 'inspection_extract_items';
-    protected $primaryKey = 'extractId';
+    protected $primaryKey = 'extractItemId';
     protected $fillable = [
     'extractItemId', 
     'extractId', 
@@ -29,13 +29,8 @@ class InspectionExtractItems extends Model
 ];
     protected $dates = ['deleted_at'];
 
-   
-
-    // public function category()
-    // {
-    //     return $this->belongsTo(Category::class, 'categoryId', 'categoryId'); 
-    // }
-
-    
-
+    public function extract()
+    {
+        return $this->belongsTo(InspectionExtract::class, 'extractId', 'extractId');
+    }
 }

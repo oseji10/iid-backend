@@ -3,6 +3,7 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\ItemsController;
+use App\Http\Controllers\DataBankRequestController;
 use App\Http\Controllers\DepartmentsController;
 use App\Http\Controllers\OfficersController;
 use App\Http\Controllers\InspectionExtractController;
@@ -15,6 +16,7 @@ use App\Http\Controllers\AssetScheduleController;
 use App\Http\Controllers\CertificateController;
 use App\Http\Controllers\CompanyFileNumberController;
 use App\Http\Controllers\EvaluationController;
+use App\Http\Controllers\EvaluationPdfController;
 use App\Http\Controllers\IssuanceLetterController;
 use App\Http\Controllers\CompanyWorkflowController;
 
@@ -68,11 +70,25 @@ Route::middleware('auth:api')->group(function () {
     // --- Central Data Bank ---
     Route::middleware('permission:items.view')->group(function () {
         Route::get('/categories', [ItemsController::class, 'retrieveCategories']);
+        Route::get('/appraised-data-bank/categories', [ItemsController::class, 'dataBankCategories']);
         Route::post('/appraised-data-bank/search', [ItemsController::class, 'searchDataBank']);
-        Route::post('/appraised-data-bank/import', [ItemsController::class, 'importDataBank']);
+        Route::get('/appraised-data-bank/{id}', [ItemsController::class, 'showDataBankItem'])->whereNumber('id');
         Route::get('/items', [ItemsController::class, 'RetrieveAll']);
     });
-    Route::post('/items', [ItemsController::class, 'store'])->middleware('permission:items.manage');
+    Route::middleware('permission:items.manage')->group(function () {
+        Route::post('/items', [ItemsController::class, 'store']);
+        Route::post('/appraised-data-bank/import', [ItemsController::class, 'importDataBank']);
+        Route::put('/appraised-data-bank/{id}', [ItemsController::class, 'updateDataBankItem'])->whereNumber('id');
+
+        // Converting extract items into data bank records
+        Route::get('/appraised-data-bank/extract-items', [DataBankRequestController::class, 'extractItems']);
+        Route::post('/appraised-data-bank/requests', [DataBankRequestController::class, 'store']);
+    });
+    Route::middleware('permission:items.approve')->group(function () {
+        Route::get('/appraised-data-bank/requests', [DataBankRequestController::class, 'index']);
+        Route::post('/appraised-data-bank/requests/{dataBankRequest}/approve', [DataBankRequestController::class, 'approve']);
+        Route::post('/appraised-data-bank/requests/{dataBankRequest}/reject', [DataBankRequestController::class, 'reject']);
+    });
 
     // --- Inspection extracts ---
     Route::get('/inspection_extract', [InspectionExtractController::class, 'RetrieveAll'])->middleware('permission:extracts.view');
@@ -103,6 +119,7 @@ Route::middleware('auth:api')->group(function () {
     Route::middleware('permission:evaluations.view')->group(function () {
         Route::get('evaluations', [EvaluationController::class, 'index']);
         Route::get('evaluations/{evaluation}', [EvaluationController::class, 'show']);
+        Route::get('evaluations/{evaluation}/pdf', EvaluationPdfController::class);
     });
     Route::middleware('permission:evaluations.manage')->group(function () {
         Route::post('evaluations', [EvaluationController::class, 'store']);

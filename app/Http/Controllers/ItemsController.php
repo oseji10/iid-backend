@@ -8,6 +8,7 @@ use App\Models\Items;
 use App\Models\Category;
 use App\Services\DataBankImporter;
 use DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Pagination\LengthAwarePaginator;
 
 
@@ -47,13 +48,22 @@ public function RetrieveAll(Request $request)
     
         $items = DB::table('items')
             ->select('itemId', 'year', 'value', 'description', 'itemCode', 'source')
+            // Grouped, so the OR conditions cannot get round the filters below
             ->when($searchQuery, function ($query, $searchQuery) {
-                $query->where('year', 'like', "%{$searchQuery}%")
-                    ->orWhere('value', 'like', "%{$searchQuery}%")
-                    ->orWhere('description', 'like', "%{$searchQuery}%")
-                    ->orWhere('brand', 'like', "%{$searchQuery}%")
-                    ->orWhere('itemCode', 'like', "%{$searchQuery}%");
+                $query->where(function ($q) use ($searchQuery) {
+                    $q->where('year', 'like', "%{$searchQuery}%")
+                        ->orWhere('value', 'like', "%{$searchQuery}%")
+                        ->orWhere('description', 'like', "%{$searchQuery}%")
+                        ->orWhere('brand', 'like', "%{$searchQuery}%")
+                        ->orWhere('itemCode', 'like', "%{$searchQuery}%");
+                });
             })
+            ->when($request->input('categoryId'), fn ($q, $v) => $q->where('categoryId', $v))
+            ->when($request->input('source'), fn ($q, $v) => $q->where('source', 'like', "%{$v}%"))
+            ->when($request->input('yearFrom'), fn ($q, $v) => $q->where('year', '>=', (int) $v))
+            ->when($request->input('yearTo'), fn ($q, $v) => $q->where('year', '<=', (int) $v))
+            ->when(is_numeric($request->input('minValue')), fn ($q) => $q->where('value', '>=', (float) $request->input('minValue')))
+            ->when(is_numeric($request->input('maxValue')), fn ($q) => $q->where('value', '<=', (float) $request->input('maxValue')))
             ->get()
             ->map(function ($item) use ($rate, $yearUnderReview) {
                 $item->value = (float) $item->value; // Ensure value is a float
@@ -116,6 +126,65 @@ public function RetrieveAll(Request $request)
         }
 
         return response()->json($result);
+    }
+
+    public function dataBankCategories()
+    {
+        $nameColumn = $this->categoryNameColumn();
+
+        return response()->json([
+            'data' => Category::all()->map(fn ($c) => [
+                'categoryId' => $c->categoryId,
+                'name' => $nameColumn ? $c->{$nameColumn} : "Category {$c->categoryId}",
+            ])->values(),
+        ]);
+    }
+
+    public function showDataBankItem($id)
+    {
+        $item = Items::with('category')->findOrFail($id);
+        $nameColumn = $this->categoryNameColumn();
+
+        return response()->json([
+            'data' => array_merge($item->attributesToArray(), [
+                'categoryName' => $nameColumn ? optional($item->getRelation('category'))->{$nameColumn} : null,
+            ]),
+            'categories' => Category::all()->map(fn ($c) => [
+                'categoryId' => $c->categoryId,
+                'name' => $nameColumn ? $c->{$nameColumn} : "Category {$c->categoryId}",
+            ])->values(),
+        ]);
+    }
+
+    public function updateDataBankItem(Request $request, $id)
+    {
+        $item = Items::findOrFail($id);
+        $categoryTable = (new Category())->getTable();
+
+        $data = $request->validate([
+            'description' => 'required|string',
+            'year' => 'required|integer|min:1900|max:' . date('Y'),
+            'value' => 'required|numeric|min:0',
+            'categoryId' => "nullable|exists:{$categoryTable},categoryId",
+            'itemCode' => 'nullable|string|max:255',
+            'brand' => 'nullable|string|max:255',
+            'type' => 'nullable|string|max:255',
+            'model' => 'nullable|string|max:255',
+            'source' => 'nullable|string|max:255',
+            'comment' => 'nullable|string|max:255',
+        ]);
+
+        $item->update($data);
+
+        return response()->json(['data' => $item->fresh()]);
+    }
+
+    private function categoryNameColumn(): ?string
+    {
+        $table = (new Category())->getTable();
+
+        return collect(['categoryName', 'category', 'name', 'title', 'description'])
+            ->first(fn ($column) => Schema::hasColumn($table, $column));
     }
 
     public function store(Request $request)
