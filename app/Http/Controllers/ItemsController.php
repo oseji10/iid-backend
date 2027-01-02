@@ -46,8 +46,8 @@ public function RetrieveAll(Request $request)
         $rate = (float) $request->input('rate', 0) / 100;
         $yearUnderReview = (int) $request->input('yearUnderReview', date('Y')); // Ensure yearUnderReview is an integer
     
-        $items = DB::table('items')
-            ->select('itemId', 'year', 'value', 'description', 'itemCode', 'source')
+        $query = DB::table('items')
+            ->select('itemId', 'year', 'value', 'description', 'itemCode', 'source', 'type', 'model')
             // Grouped, so the OR conditions cannot get round the filters below
             ->when($searchQuery, function ($query, $searchQuery) {
                 $query->where(function ($q) use ($searchQuery) {
@@ -58,12 +58,23 @@ public function RetrieveAll(Request $request)
                         ->orWhere('itemCode', 'like', "%{$searchQuery}%");
                 });
             })
-            ->when($request->input('categoryId'), fn ($q, $v) => $q->where('categoryId', $v))
             ->when($request->input('source'), fn ($q, $v) => $q->where('source', 'like', "%{$v}%"))
             ->when($request->input('yearFrom'), fn ($q, $v) => $q->where('year', '>=', (int) $v))
             ->when($request->input('yearTo'), fn ($q, $v) => $q->where('year', '<=', (int) $v))
             ->when(is_numeric($request->input('minValue')), fn ($q) => $q->where('value', '>=', (float) $request->input('minValue')))
             ->when(is_numeric($request->input('maxValue')), fn ($q) => $q->where('value', '<=', (float) $request->input('maxValue')))
+            ;
+
+        // Categories present in these results, read before the category filter narrows them
+        $categoryIds = (clone $query)->whereNotNull('categoryId')->distinct()->pluck('categoryId');
+        $nameColumn = $this->categoryNameColumn();
+        $categories = Category::whereIn('categoryId', $categoryIds)->get()->map(fn ($c) => [
+            'categoryId' => $c->categoryId,
+            'name' => ($nameColumn ? $c->{$nameColumn} : null) ?: "Category {$c->categoryId}",
+        ])->sortBy('name')->values();
+
+        $items = $query
+            ->when($request->input('categoryId'), fn ($q, $v) => $q->where('categoryId', $v))
             ->get()
             ->map(function ($item) use ($rate, $yearUnderReview) {
                 $item->value = (float) $item->value; // Ensure value is a float
@@ -83,6 +94,7 @@ public function RetrieveAll(Request $request)
             'total' => $paginatedItems['total'],
             'current_page' => $paginatedItems['current_page'],
             'last_page' => $paginatedItems['last_page'],
+            'categories' => $categories,
         ]);
     }
     

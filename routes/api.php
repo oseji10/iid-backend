@@ -17,6 +17,8 @@ use App\Http\Controllers\CertificateController;
 use App\Http\Controllers\CompanyFileNumberController;
 use App\Http\Controllers\EvaluationController;
 use App\Http\Controllers\EvaluationPdfController;
+use App\Http\Controllers\PushEvaluationController;
+use App\Http\Controllers\FinalBriefStatusController;
 use App\Http\Controllers\IssuanceLetterController;
 use App\Http\Controllers\CompanyWorkflowController;
 
@@ -124,7 +126,7 @@ Route::middleware('auth:api')->group(function () {
     Route::middleware('permission:evaluations.manage')->group(function () {
         Route::post('evaluations', [EvaluationController::class, 'store']);
         Route::put('evaluations/{evaluation}', [EvaluationController::class, 'update']);
-        Route::post('evaluations/{evaluation}/push-to-final-briefs', [EvaluationController::class, 'pushToFinalBriefs']);
+        Route::post('evaluations/{evaluation}/push-to-final-briefs', PushEvaluationController::class);
     });
     Route::delete('evaluations/{evaluation}', [EvaluationController::class, 'destroy'])->middleware('permission:evaluations.delete');
 
@@ -137,6 +139,7 @@ Route::middleware('auth:api')->group(function () {
     Route::middleware('permission:final-briefs.manage')->group(function () {
         Route::post('final-briefs', [FinalBriefController::class, 'store']);
         Route::put('final-briefs/{finalBrief}', [FinalBriefController::class, 'update']);
+        Route::put('final-briefs/{finalBrief}/status', FinalBriefStatusController::class);
     });
     Route::delete('final-briefs/{finalBrief}', [FinalBriefController::class, 'destroy'])->middleware('permission:final-briefs.delete');
 
