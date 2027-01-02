@@ -2,10 +2,8 @@
 
 namespace App\Services;
 
-use App\Models\Category;
 use App\Models\Items;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 
 class DataBankImporter
@@ -23,7 +21,7 @@ class DataBankImporter
         'type' => ['type'],
         'model' => ['model'],
         'source' => ['source', 'reference'],
-        'category' => ['category', 'group'],
+        'category' => ['category'],
         'comment' => ['comment'],
         'unit' => ['unit'],
     ];
@@ -43,12 +41,12 @@ class DataBankImporter
         }
 
         $spreadsheet = $reader->load($path);
-        $categories = $this->categoryMap();
         $seen = $this->existingKeys();
 
         $rows = [];
         $skipped = [];
         $duplicates = 0;
+        $updates = [];
         $sheets = [];
         $now = now();
 
@@ -119,14 +117,21 @@ class DataBankImporter
                     'model' => $cell('model'),
                     'source' => $cell('source'),
                     'comment' => $cell('comment') ?? ($cell('unit') ? 'Unit: ' . $cell('unit') : null),
-                    'categoryId' => $categories[mb_strtolower($cell('category') ?? '')] ?? null,
+                    'assetCategory' => $cell('category'),
                     'created_at' => $now,
                     'updated_at' => $now,
                 ];
 
                 $key = $this->key($item);
                 if (isset($seen[$key])) {
-                    $duplicates++;
+                    // Already saved: only bring its category up to date
+                    $existing = $seen[$key];
+                    if (is_array($existing) && $item['assetCategory'] && $existing['category'] !== $item['assetCategory']) {
+                        $updates[$item['assetCategory']][] = $existing['id'];
+                        $seen[$key] = true;
+                    } else {
+                        $duplicates++;
+                    }
                     continue;
                 }
                 $seen[$key] = true;
@@ -140,9 +145,14 @@ class DataBankImporter
 
         if (! $dryRun) {
             // All or nothing: a failure part-way leaves the data bank untouched
-            DB::transaction(function () use ($rows) {
+            DB::transaction(function () use ($rows, $updates) {
                 foreach (array_chunk($rows, 500) as $chunk) {
                     Items::insert($chunk);
+                }
+                foreach ($updates as $category => $ids) {
+                    foreach (array_chunk($ids, 500) as $chunk) {
+                        Items::whereIn('itemId', $chunk)->update(['assetCategory' => $category]);
+                    }
                 }
             });
         }
@@ -151,6 +161,7 @@ class DataBankImporter
             'sheets' => $sheets,
             'imported' => count($rows),
             'duplicates' => $duplicates,
+            'updated' => array_sum(array_map('count', $updates)),
             'skipped' => $skipped,
         ];
     }
@@ -171,12 +182,6 @@ class DataBankImporter
             }
 
             if (isset($columns['description'], $columns['year'], $columns['value'])) {
-                // In the data sheet the category sits, unheaded, just left of Description
-                $left = $columns['description'] - 1;
-                if (! isset($columns['category']) && $left >= 0 && $this->clean($row[$left]) === null) {
-                    $columns['category'] = $left;
-                }
-
                 // The civil sheet keeps its unit of measure under "Column2"
                 foreach ($row as $column => $heading) {
                     if (mb_strtolower($this->clean($heading) ?? '') === 'column2') {
@@ -247,27 +252,11 @@ class DataBankImporter
     {
         $keys = [];
 
-        $query = Items::query()->select('itemId', 'description', 'year', 'value', 'itemCode', 'source');
+        $query = Items::query()->select('itemId', 'description', 'year', 'value', 'itemCode', 'source', 'assetCategory');
         foreach ($query->lazyById(1000, 'itemId') as $item) {
-            $keys[$this->key($item->getAttributes())] = true;
+            $keys[$this->key($item->getAttributes())] = ['id' => $item->itemId, 'category' => $item->assetCategory];
         }
 
         return $keys;
-    }
-
-    /** Category name (lower case) => categoryId. Only existing categories are matched. */
-    private function categoryMap(): array
-    {
-        $table = (new Category())->getTable();
-        $column = collect(['categoryName', 'category', 'name', 'title', 'description'])
-            ->first(fn ($candidate) => Schema::hasColumn($table, $candidate));
-
-        if (! $column) {
-            return [];
-        }
-
-        return Category::all()
-            ->mapWithKeys(fn ($c) => [mb_strtolower(trim((string) $c->{$column})) => $c->categoryId])
-            ->all();
     }
 }

@@ -11,7 +11,7 @@ class Items extends Model
     use SoftDeletes;
     public $table = 'items';
     protected $primaryKey = 'itemId';
-    protected $fillable = ['itemId', 'categoryId', 'description', 'brand', 'type', 'source', 'comment', 'year', 'value', 'model', 'itemCode'];
+    protected $fillable = ['itemId', 'categoryId', 'description', 'brand', 'type', 'source', 'comment', 'year', 'value', 'model', 'itemCode', 'assetCategory'];
     protected $dates = ['deleted_at'];
 
 

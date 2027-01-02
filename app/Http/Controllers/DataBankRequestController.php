@@ -67,7 +67,7 @@ class DataBankRequestController extends Controller
             'description' => 'required|string',
             'year' => 'required|integer|min:1900|max:' . date('Y'),
             'value' => 'required|numeric|min:0',
-            'categoryId' => 'nullable|integer',
+            'assetCategory' => 'required|string|max:255',
             'itemCode' => 'nullable|string|max:255',
             'brand' => 'nullable|string|max:255',
             'type' => 'nullable|string|max:255',

@@ -8,7 +8,6 @@ use App\Models\Items;
 use App\Models\Category;
 use App\Services\DataBankImporter;
 use DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Pagination\LengthAwarePaginator;
 
 
@@ -47,7 +46,7 @@ public function RetrieveAll(Request $request)
         $yearUnderReview = (int) $request->input('yearUnderReview', date('Y')); // Ensure yearUnderReview is an integer
     
         $query = DB::table('items')
-            ->select('itemId', 'year', 'value', 'description', 'itemCode', 'source', 'type', 'model')
+            ->select('itemId', 'year', 'value', 'description', 'itemCode', 'source', 'type', 'model', 'assetCategory')
             // Grouped, so the OR conditions cannot get round the filters below
             ->when($searchQuery, function ($query, $searchQuery) {
                 $query->where(function ($q) use ($searchQuery) {
@@ -66,15 +65,16 @@ public function RetrieveAll(Request $request)
             ;
 
         // Categories present in these results, read before the category filter narrows them
-        $categoryIds = (clone $query)->whereNotNull('categoryId')->distinct()->pluck('categoryId');
-        $nameColumn = $this->categoryNameColumn();
-        $categories = Category::whereIn('categoryId', $categoryIds)->get()->map(fn ($c) => [
-            'categoryId' => $c->categoryId,
-            'name' => ($nameColumn ? $c->{$nameColumn} : null) ?: "Category {$c->categoryId}",
-        ])->sortBy('name')->values();
+        // select() replaces the row columns; otherwise distinct() compares whole rows
+        $categories = (clone $query)
+            ->select('assetCategory')
+            ->whereNotNull('assetCategory')
+            ->distinct()
+            ->orderBy('assetCategory')
+            ->pluck('assetCategory');
 
         $items = $query
-            ->when($request->input('categoryId'), fn ($q, $v) => $q->where('categoryId', $v))
+            ->when($request->input('category'), fn ($q, $v) => $q->where('assetCategory', $v))
             ->get()
             ->map(function ($item) use ($rate, $yearUnderReview) {
                 $item->value = (float) $item->value; // Ensure value is a float
@@ -142,42 +142,26 @@ public function RetrieveAll(Request $request)
 
     public function dataBankCategories()
     {
-        $nameColumn = $this->categoryNameColumn();
-
-        return response()->json([
-            'data' => Category::all()->map(fn ($c) => [
-                'categoryId' => $c->categoryId,
-                'name' => $nameColumn ? $c->{$nameColumn} : "Category {$c->categoryId}",
-            ])->values(),
-        ]);
+        return response()->json(['data' => $this->categoryList()]);
     }
 
     public function showDataBankItem($id)
     {
-        $item = Items::with('category')->findOrFail($id);
-        $nameColumn = $this->categoryNameColumn();
-
         return response()->json([
-            'data' => array_merge($item->attributesToArray(), [
-                'categoryName' => $nameColumn ? optional($item->getRelation('category'))->{$nameColumn} : null,
-            ]),
-            'categories' => Category::all()->map(fn ($c) => [
-                'categoryId' => $c->categoryId,
-                'name' => $nameColumn ? $c->{$nameColumn} : "Category {$c->categoryId}",
-            ])->values(),
+            'data' => Items::findOrFail($id),
+            'categories' => $this->categoryList(),
         ]);
     }
 
     public function updateDataBankItem(Request $request, $id)
     {
         $item = Items::findOrFail($id);
-        $categoryTable = (new Category())->getTable();
 
         $data = $request->validate([
             'description' => 'required|string',
             'year' => 'required|integer|min:1900|max:' . date('Y'),
             'value' => 'required|numeric|min:0',
-            'categoryId' => "nullable|exists:{$categoryTable},categoryId",
+            'assetCategory' => 'nullable|string|max:255',
             'itemCode' => 'nullable|string|max:255',
             'brand' => 'nullable|string|max:255',
             'type' => 'nullable|string|max:255',
@@ -191,12 +175,9 @@ public function RetrieveAll(Request $request)
         return response()->json(['data' => $item->fresh()]);
     }
 
-    private function categoryNameColumn(): ?string
+    private function categoryList()
     {
-        $table = (new Category())->getTable();
-
-        return collect(['categoryName', 'category', 'name', 'title', 'description'])
-            ->first(fn ($column) => Schema::hasColumn($table, $column));
+        return Items::whereNotNull('assetCategory')->distinct()->orderBy('assetCategory')->pluck('assetCategory');
     }
 
     public function store(Request $request)
